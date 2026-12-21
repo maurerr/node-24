@@ -135,6 +135,7 @@ cat > "$BS/configure" <<'EOF'
 set -euo pipefail
 printf '%s\n' "$*" > configure-args.log
 mkdir -p out
+printf 'CC.host ?= gcc-12 -m32\nCXX.host ?= g++-12 -m32\nCC.target ?= arm-linux-gnueabihf-gcc\nCXX.target ?= arm-linux-gnueabihf-g++\n' > out/Makefile
 EOF
 cat > "$STUBBIN/make" <<'EOF'
 #!/usr/bin/env bash
@@ -172,6 +173,8 @@ cat "$TMP/build.log"
 grep -q -- '--cross-compiling --dest-os=linux --dest-cpu=arm --with-arm-float-abi=hard --with-arm-fpu=neon --prefix=/usr/local' "$BS/configure-args.log"
 grep -q -- '^CC=arm-linux-gnueabihf-gcc$' "$BS/make-env.log"
 grep -q -- '^CXX=arm-linux-gnueabihf-g++$' "$BS/make-env.log"
+grep -q -- 'CC.host=gcc-12 -m32' "$BS/make-args.log"
+grep -q -- 'CXX.host=g++-12 -m32' "$BS/make-args.log"
 grep -q -- '^CC_host=gcc-12 -m32$' "$BS/make-env.log"
 grep -q -- '^CXX_host=g++-12 -m32$' "$BS/make-env.log"
 grep -q -- '^LDFLAGS=-latomic$' "$BS/make-env.log"
