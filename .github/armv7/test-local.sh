@@ -79,6 +79,10 @@ git -C "$FORK" add -A
 git -C "$FORK" commit -q -m "ARMv7: initial branch"
 git -C "$FORK" push -q -u origin v24-armv7
 
+# Re-clone shallow, like actions/checkout with fetch-depth: 1.
+rm -rf "$FORK"
+git clone -q --depth 1 --branch v24-armv7 "file://$FORK_BARE" "$FORK"
+
 # 1) Auto-detects latest stable tag (v24.24.1, not v24.99.0-rc.1), applies
 # patches, commits, and force-pushes to origin.
 (
