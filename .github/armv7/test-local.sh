@@ -116,4 +116,66 @@ grep -q '^tag=v24.24.0$' "$TMP/sync3.log"
 grep -q '^changed=true$' "$TMP/sync3.log"
 [ "$(cat "$FORK/.github/armv7/upstream-tag")" = "v24.24.0" ]
 
+echo "== build script packaging test (stubbed configure/make) =="
+BS="$TMP/build-sandbox"
+STUBBIN="$TMP/stubbin"
+mkdir -p "$BS/deps/zlib" "$BS/deps/v8/src/compiler/turboshaft" "$BS/.github/armv7" "$STUBBIN"
+cp deps/zlib/zlib.gyp "$BS/deps/zlib/zlib.gyp"
+cp deps/v8/src/compiler/turboshaft/int64-lowering-reducer.h \
+   "$BS/deps/v8/src/compiler/turboshaft/int64-lowering-reducer.h"
+cp .github/armv7/build.sh "$BS/.github/armv7/build.sh"
+cp .github/armv7/upstream-tag "$BS/.github/armv7/upstream-tag"
+
+cat > "$BS/configure" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" > configure-args.log
+mkdir -p out
+EOF
+cat > "$STUBBIN/make" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> make-args.log
+env | grep -E '^(CC|CXX|AR|CC_host|CXX_host|LDFLAGS|CFLAGS|CXXFLAGS)=' | sort > make-env.log || true
+dest=""
+for arg in "$@"; do
+  case "$arg" in
+    DESTDIR=*) dest="${arg#DESTDIR=}" ;;
+  esac
+done
+if [ -n "$dest" ]; then
+  mkdir -p "$dest/usr/local/bin"
+  printf '#!/bin/sh\necho fake node\n' > "$dest/usr/local/bin/node"
+  chmod +x "$dest/usr/local/bin/node"
+fi
+EOF
+cat > "$STUBBIN/arm-linux-gnueabihf-strip" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+cat > "$STUBBIN/qemu-arm-static" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+chmod +x "$BS/configure" "$STUBBIN/make" "$STUBBIN/arm-linux-gnueabihf-strip" "$STUBBIN/qemu-arm-static"
+
+(
+  cd "$BS"
+  PATH="$STUBBIN:$PATH" NODE_ARM_TAG=v24.24.0 NODE_ARM_JOBS=3 \
+    bash .github/armv7/build.sh > "$TMP/build.log"
+)
+cat "$TMP/build.log"
+grep -q -- '--cross-compiling --dest-os=linux --dest-cpu=arm --with-arm-float-abi=hard --with-arm-fpu=neon --prefix=/usr/local' "$BS/configure-args.log"
+grep -q -- '^CC=arm-linux-gnueabihf-gcc$' "$BS/make-env.log"
+grep -q -- '^CXX=arm-linux-gnueabihf-g++$' "$BS/make-env.log"
+grep -q -- '^CC_host=gcc-12 -m32$' "$BS/make-env.log"
+grep -q -- '^CXX_host=g++-12 -m32$' "$BS/make-env.log"
+grep -q -- '^LDFLAGS=-latomic$' "$BS/make-env.log"
+grep -q -- '^CFLAGS=-mfpu=neon -mfloat-abi=hard$' "$BS/make-env.log"
+grep -q -- '^CXXFLAGS=-mfpu=neon -mfloat-abi=hard$' "$BS/make-env.log"
+[ -f "$BS/out/armv7-dist/node-v24.24.0-linux-armv7.tar.gz" ]
+[ -f "$BS/out/armv7-dist/node-v24.24.0-linux-armv7.tar.gz.sha256" ]
+( cd "$BS/out/armv7-dist" && sha256sum -c node-v24.24.0-linux-armv7.tar.gz.sha256 >/dev/null )
+tar -tzf "$BS/out/armv7-dist/node-v24.24.0-linux-armv7.tar.gz" | grep -q '^\./usr/local/bin/node$'
+
 echo "local workflow tests passed"
