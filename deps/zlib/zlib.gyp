@@ -70,7 +70,7 @@
             ['OS!="ios"', {
               'conditions': [
                 ['OS!="win" and clang==0', {
-                  'cflags': [ '-march=armv8-a+aes+crc' ],
+                  'cflags': [ '-march=armv8-a+crc' ],
                 }],
                 ['OS=="android"', {
                   'defines': [ 'ARMV8_OS_ANDROID' ],

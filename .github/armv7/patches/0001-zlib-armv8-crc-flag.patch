@@ -1,0 +1,13 @@
+diff --git a/deps/zlib/zlib.gyp b/deps/zlib/zlib.gyp
+index 12449e7b..15eacb7a 100644
+--- a/deps/zlib/zlib.gyp
++++ b/deps/zlib/zlib.gyp
+@@ -70,7 +70,7 @@
+             ['OS!="ios"', {
+               'conditions': [
+                 ['OS!="win" and clang==0', {
+-                  'cflags': [ '-march=armv8-a+aes+crc' ],
++                  'cflags': [ '-march=armv8-a+crc' ],
+                 }],
+                 ['OS=="android"', {
+                   'defines': [ 'ARMV8_OS_ANDROID' ],

@@ -1,0 +1,131 @@
+name: Sync Node.js 24 and build ARMv7
+
+on:
+  schedule:
+    # Check hourly for new stable v24.x.y release tags in nodejs/node.
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Upstream Node.js 24 tag to sync/build (default: latest stable v24.x.y)'
+        required: false
+        type: string
+      force_build:
+        description: 'Build even if the selected tag is already synced'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: node-24-armv7-sync-build
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.sync.outputs.tag }}
+      commit: ${{ steps.sync.outputs.commit }}
+      changed: ${{ steps.sync.outputs.changed }}
+      should_build: ${{ steps.decide.outputs.should_build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v24-armv7
+          fetch-depth: 1
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sync with upstream Node.js 24 release tag
+        id: sync
+        env:
+          UPSTREAM_URL: https://github.com/nodejs/node.git
+          FORK_BRANCH: v24-armv7
+          INPUT_TAG: ${{ inputs.tag }}
+          PUSH: 'true'
+        run: bash .github/armv7/sync-upstream.sh
+
+      - name: Decide whether to build
+        id: decide
+        env:
+          CHANGED: ${{ steps.sync.outputs.changed }}
+          FORCE_BUILD: ${{ inputs.force_build }}
+        run: |
+          if [ "$CHANGED" = "true" ] || [ "$FORCE_BUILD" = "true" ]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: sync
+    if: needs.sync.outputs.should_build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    container:
+      image: debian:bookworm
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git ca-certificates file build-essential python3 \
+            gcc-12 g++-12 gcc-12-multilib g++-12-multilib libc6-dev-i386 \
+            gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libatomic1-armhf-cross \
+            qemu-user-static
+          git config --system --add safe.directory '*'
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.sync.outputs.commit }}
+          fetch-depth: 1
+
+      - name: Build Node.js ARMv7 tarball
+        env:
+          NODE_ARM_TAG: ${{ needs.sync.outputs.tag }}
+          NODE_ARM_JOBS: '4'
+        run: bash .github/armv7/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-${{ needs.sync.outputs.tag }}-linux-armv7
+          path: |
+            out/armv7-dist/node-${{ needs.sync.outputs.tag }}-linux-armv7.tar.gz
+            out/armv7-dist/node-${{ needs.sync.outputs.tag }}-linux-armv7.tar.gz.sha256
+          if-no-files-found: error
+
+  release:
+    needs: [sync, build]
+    if: needs.sync.outputs.should_build == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: node-${{ needs.sync.outputs.tag }}-linux-armv7
+          path: dist
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.sync.outputs.tag }}
+          COMMIT: ${{ needs.sync.outputs.commit }}
+        run: |
+          set -euo pipefail
+          release_tag="${TAG}-armv7"
+          shopt -s nullglob
+          files=(dist/*)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No artifacts downloaded" >&2
+            exit 1
+          fi
+          if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$release_tag" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$release_tag" "${files[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$COMMIT" \
+              --title "Node.js ${TAG} ARMv7 (hard-float/NEON)" \
+              --notes "Automated ARMv7 hard-float/NEON build of Node.js ${TAG}, synced from nodejs/node."
+          fi
