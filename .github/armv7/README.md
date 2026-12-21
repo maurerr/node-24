@@ -4,7 +4,9 @@ This fork tracks stable `v24.x.y` releases from [`nodejs/node`](https://github.c
 and builds a 32-bit ARMv7 hard-float binary with NEON enabled.
 
 The default branch `v24-armv7` contains the upstream source plus the minimal
-build patches:
+build patches. Upstream's GitHub Actions workflows are removed on this branch so
+that upstream cron and CI jobs do not run on the fork; only the ARMv7
+sync/build workflow is kept.
 
 - `patches/0001-zlib-armv8-crc-flag.patch` — use `-march=armv8-a+crc` instead of
   `-march=armv8-a+aes+crc` for zlib's CRC32 object (GCC 12 rejects `+aes` for

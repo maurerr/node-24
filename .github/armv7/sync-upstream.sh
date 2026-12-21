@@ -86,7 +86,7 @@ else
   git fetch --depth=1 "$UPSTREAM_URL" "refs/tags/$TAG"
   git checkout --detach FETCH_HEAD
 
-  rm -rf .github/armv7
+  rm -rf .github/armv7 .github/workflows
   mkdir -p .github/workflows
   cp -a "$TMP_DIR/armv7" .github/armv7
   cp "$TMP_DIR/workflow/sync-and-build-armv7.yml" .github/workflows/
