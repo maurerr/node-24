@@ -28,7 +28,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: node-24-armv7-sync-build
+  group: node-24-armv7-sync-build-${{ inputs.runner || 'ubuntu-24.04' }}
   cancel-in-progress: false
 
 jobs:
@@ -86,6 +86,10 @@ jobs:
             pkgs="$pkgs gcc-12-multilib g++-12-multilib libc6-dev-i386"
           fi
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $pkgs
+          # gcc -m32 on amd64 Debian cannot find <asm/*.h> (they live in the multiarch dir).
+          if [ "$(dpkg --print-architecture)" = amd64 ] && [ ! -e /usr/include/asm ]; then
+            ln -s x86_64-linux-gnu/asm /usr/include/asm
+          fi
           git config --system --add safe.directory '*'
 
       - uses: actions/checkout@v4
