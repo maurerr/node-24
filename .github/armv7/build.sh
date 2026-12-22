@@ -19,15 +19,11 @@ fi
 
 case "$(uname -m)" in
   x86_64)
-    # V8 host tools are built 32-bit on x86_64 (verified on the local build box).
+    # 32-bit ARM Node needs a 32-bit-compatible host; V8 host tools only support
+    # the arm target from an ia32/x86_64 host (built 32-bit here). Verified on
+    # the local build box and the ubuntu-24.04 runner.
     HOST_CC_DEFAULT="gcc-12 -m32"
     HOST_CXX_DEFAULT="g++-12 -m32"
-    ;;
-  aarch64)
-    # arm64 runners: no -m32 on arm64; host tools use the native 64-bit toolchain.
-    # Untested until an arm64 run completes.
-    HOST_CC_DEFAULT="gcc-12"
-    HOST_CXX_DEFAULT="g++-12"
     ;;
   *)
     echo "ERROR: unsupported build host architecture: $(uname -m)" >&2

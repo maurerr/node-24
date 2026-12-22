@@ -15,20 +15,12 @@ on:
         required: false
         default: true
         type: boolean
-      runner:
-        description: 'Runner for the build job'
-        required: false
-        default: 'ubuntu-24.04'
-        type: choice
-        options:
-          - ubuntu-24.04
-          - ubuntu-24.04-arm
 
 permissions:
   contents: write
 
 concurrency:
-  group: node-24-armv7-sync-build-${{ inputs.runner || 'ubuntu-24.04' }}
+  group: node-24-armv7-sync-build
   cancel-in-progress: false
 
 jobs:
@@ -70,7 +62,7 @@ jobs:
   build:
     needs: sync
     if: needs.sync.outputs.should_build == 'true'
-    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
     container:
       image: debian:bookworm
@@ -78,16 +70,13 @@ jobs:
       - name: Install build dependencies
         run: |
           apt-get update
-          pkgs="git ca-certificates file build-essential python3 \
-            gcc-12 g++-12 gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
-            libatomic1-armhf-cross qemu-user-static"
-          # 32-bit host tools (multilib) are only needed on amd64; arm64 hosts use native 64-bit tools.
-          if [ "$(dpkg --print-architecture)" = amd64 ]; then
-            pkgs="$pkgs gcc-12-multilib g++-12-multilib libc6-dev-i386"
-          fi
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $pkgs
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git ca-certificates file build-essential python3 \
+            gcc-12 g++-12 gcc-12-multilib g++-12-multilib libc6-dev-i386 \
+            gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libatomic1-armhf-cross \
+            qemu-user-static
           # gcc -m32 on amd64 Debian cannot find <asm/*.h> (they live in the multiarch dir).
-          if [ "$(dpkg --print-architecture)" = amd64 ] && [ ! -e /usr/include/asm ]; then
+          if [ ! -e /usr/include/asm ]; then
             ln -s x86_64-linux-gnu/asm /usr/include/asm
           fi
           git config --system --add safe.directory '*'
